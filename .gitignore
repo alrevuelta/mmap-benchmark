@@ -1,0 +1,10 @@
+cache/
+out/
+
+.env
+
+target
+
+**DS_Store
+
+bigfile.dat
