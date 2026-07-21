@@ -5,14 +5,8 @@ edition = "2021"
 
 [dependencies]
 memmap2 = "0.9"
-
-[dev-dependencies]
-criterion = "0.5"
 fastrand = "2"
-
-[[bench]]
-name = "read_vs_mmap"
-harness = false
+clap = { version = "4", features = ["derive"] }
 
 [profile.release]
 opt-level = 3
