@@ -1,16 +1,19 @@
-// Random 32-byte point reads: read() (pread) vs mmap, across locality x threads.
-// Idiomatic Rust: memmap2 for the mapping, fastrand for RNG, std for pread.
 use std::fs::File;
 use std::io::{BufWriter, Write};
-use std::os::unix::fs::FileExt; // read_exact_at == pread
+use std::os::unix::fs::FileExt;
 use std::sync::Arc;
 use std::time::Instant;
 
 use clap::{Parser, ValueEnum};
 
+// we will read random chunks of 32 bytes
 const READ_SIZE: usize = 32;
+
+// file, bigger than RAM to avoid warm reads
 const PATH: &str = "f_64GiB.bin";
-const SIZE: u64 = 64 * (1u64 << 30); // 64 GiB
+
+// 64 GiB
+const SIZE: u64 = 64 * (1u64 << 30);
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum Method {
@@ -28,7 +31,6 @@ impl Method {
 }
 
 #[derive(Parser)]
-#[command(version, about = "read() vs mmap random point-read benchmark")]
 struct Args {
     /// Access method.
     #[arg(long, value_enum, default_value_t = Method::Read)]
@@ -47,7 +49,7 @@ struct Args {
     reads: usize,
 }
 
-/// Create `path` with `size` bytes of incompressible data if it doesn't exist yet.
+// ensure we have a file of given size. skips if already there
 fn ensure_file(path: &str, size: u64) {
     if std::fs::metadata(path).is_ok() && std::fs::metadata(path).unwrap().len() == size {
         eprintln!(
@@ -83,24 +85,34 @@ fn main() {
 
     let file = File::open(PATH).expect("open");
     let size = file.metadata().unwrap().len() as usize;
+
+    // amount of pages the file has. eg: 64 GiB and classic page of 4Kb
     let pages = size / args.page;
+
+    // the amount of slots each page has. meaning the amount of chunks we can read from each page.
     let slots = args.page / READ_SIZE;
+
+    // the amount of reads we will do per thread
     let per_thread = args.reads / args.threads;
     let (page, rpp, threads) = (args.page, args.rpp, args.threads);
 
-    // Shared handles: one mmap, or one File, cloned across threads.
+
     let map = if args.method == Method::Mmap {
-        Some(Arc::new(unsafe { memmap2::Mmap::map(&file).expect("mmap") }))
+        let m = unsafe { memmap2::Mmap::map(&file).expect("mmap") };
+
+        // important. without this mmap page fault huge pages making mmap way way worse
+        m.advise(memmap2::Advice::Random).expect("madvise");
+        Some(Arc::new(m))
     } else {
         None
     };
     let file = Arc::new(file);
 
-    // One timed closure; each thread gets its own RNG seeded from entropy
-    // (fastrand::Rng::new() draws a fresh random seed per thread & per process,
-    //  so read and mmap runs sample disjoint pages -> no cache contamination).
+    // closure doing the reads
     let work = |n: usize| -> u64 {
         let mut handles = Vec::new();
+
+        // for each thread
         for _ in 0..threads {
             let map = map.clone();
             let file = file.clone();
@@ -109,17 +121,23 @@ fn main() {
                 let mut sink = 0u64;
                 let outer = (n / rpp).max(1);
                 let mut buf = [0u8; READ_SIZE];
+
+                // number of pages to read
                 for _ in 0..outer {
-                    let base = rng.usize(..pages) * page; // pick a random page
+                    let base = rng.usize(..pages) * page;
+
+                    // number of reads per page
                     for _ in 0..rpp {
-                        let off = base + rng.usize(..slots) * READ_SIZE; // read within it
+                        let off = base + rng.usize(..slots) * READ_SIZE;
                         let bytes = if let Some(m) = &map {
+                            // note! mmap avoids copy
                             &m[off..off + READ_SIZE]
                         } else {
+                            // read does copy.
                             file.read_exact_at(&mut buf, off as u64).unwrap();
                             &buf[..]
                         };
-                        // fold to defeat dead-code elimination
+                        // just to prevent the compiler optimizng this away. we use it.
                         sink ^= u64::from_le_bytes(bytes[..8].try_into().unwrap());
                     }
                 }
@@ -132,7 +150,6 @@ fn main() {
             .fold(0, |a, s| a ^ s)
     };
 
-    let _ = work(per_thread / 20 + rpp); // warmup (fresh RNG -> disjoint pages)
     let t0 = Instant::now();
     let sink = work(per_thread);
     let dt = t0.elapsed().as_secs_f64();
@@ -140,6 +157,8 @@ fn main() {
     let total = (per_thread / rpp).max(1) * rpp * threads;
     let mreads = total as f64 / dt / 1e6;
     let ns = dt * 1e9 / per_thread as f64;
+
+    // print the results
     println!(
         "{{\"method\":\"{}\",\"threads\":{},\"rpp\":{},\"page\":{},\"size_gib\":{:.2},\
          \"total_reads\":{},\"sec\":{:.4},\"mreads_s\":{:.3},\"ns_per_read\":{:.1},\"sink\":{}}}",

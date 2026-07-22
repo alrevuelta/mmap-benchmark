@@ -11,7 +11,7 @@ Output: point_diskbound.csv
 import json, subprocess, os, sys, csv
 
 BIN  = sys.argv[1] if len(sys.argv) > 1 else "./target/release/mmap-demo"
-FILE = "/tmp/iobench_data/f_64GiB.bin"  # must match PATH hardcoded in src/main.rs
+FILE = "f_64GiB.bin"
 PAGE = 4096
 RPP     = [1, 4, 16, 64, 128, 256]
 THREADS = [1, 2, 4, 8, 12]
