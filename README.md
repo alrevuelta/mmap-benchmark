@@ -60,6 +60,35 @@ same from a different perspective.
 conclussion: for this use case, with a static file, random reads some locality and multithreaded, mmap performs better.
 and the more locality and more threads the better.
 
-note: still have to measure with a long running experiment what happens when the memory starts getting full and the os has to evict.
-i suspect this will have some impact in the IO.
+note: we still have to measure, with a long-running experiment, what happens when memory starts getting full and the OS has to evict.
+i suspect this will have some impact on the IO.
 
+# longer experiment
+
+The experiment above had a bias. Measurements were taken over only a few seconds, so the effect of memory pressure wasn't taken into account.
+As per [this paper](https://db.cs.cmu.edu/papers/2022/cidr2022-p13-crotty.pdf), mmap performance can severely degrade when kswapd can't keep up freeing pages.
+This means that once there is a page fault, it can be blocked until memory is freed or becomes available, hurting mmap.
+
+To measure this effect, we used [netdata](https://github.com/netdata/netdata), which gathers all the relevant metrics. A simple dashboard is included in this repo.
+So install that tool.
+
+Then copy the dashboard to the `netdata` folder.
+```
+sudo cp bench-min.html /usr/share/netdata/web/
+```
+
+Go to the following url:
+```
+http://localhost:19999/bench-min.html
+```
+
+And run any experiment you want.
+```
+./target/release/mmap-demo --method mmap --threads 12 --rpp 1 --page 4096 --reads 5000000000
+```
+
+As you can see in the following plot, IO is the bottleneck here. Once there is no available memory, you can see how some threads
+get blocked on eviction, but only a very small percentage of them. IO is what blocks in this experiment.
+![mmap/read heatmap](netdata.png)
+
+Note that using more disks, and faster ones like in the paper, may bring up the issue.

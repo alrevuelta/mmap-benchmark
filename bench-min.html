@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <title>mmap-benchmark under eviction pressure</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body {
+      background: #272b30;
+      color: #c3c2b7;
+      margin: 0 auto;
+      max-width: 1250px;
+      padding: 16px;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    h1 {
+      font-size: 15px;
+      font-weight: 600;
+      color: #fff;
+      margin: 4px 0 14px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 24px;
+    }
+
+    .span2 {
+      grid-column: 1 / -1;
+    }
+
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 2px 16px;
+      margin: 8px 0 2px;
+    }
+
+    .q {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #fff;
+    }
+
+    .m {
+      font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #898781;
+      text-align: right;
+    }
+
+    @media (max-width:820px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+
+      .span2 {
+        grid-column: auto;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <h1>mmap-benchmark under eviction pressure</h1>
+
+  <div class="grid">
+
+    <div class="span2">
+      <div class="row">
+        <span class="q">read throughput: random 32 byte chunks</span>
+        <code class="m">mmap-demo &rarr; statsd / mmap_bench.reads / 32 B reads per second</code>
+      </div>
+      <div data-netdata="statsd_mmap.bench.reads_counter" data-title="" data-chart-library="dygraph" data-width="100%"
+        data-height="150px" data-after="-600" data-colors="#3987e5"></div>
+    </div>
+
+    <div>
+      <div class="row">
+        <span class="q">available RAM</span>
+        <code class="m">/proc/meminfo / MemFree / system.ram [free]</code>
+      </div>
+      <div data-netdata="system.ram" data-dimensions="free" data-title="" data-chart-library="dygraph" data-width="100%"
+        data-height="130px" data-after="-600" data-colors="#9085e9"></div>
+    </div>
+
+    <div>
+      <div class="row">
+        <span class="q">is time being lost waiting on disk?</span>
+        <code class="m">/proc/pressure/io / "some" avg10 / system.io_some_pressure</code>
+      </div>
+      <div data-netdata="system.io_some_pressure" data-dimensions="some 10" data-title="" data-chart-library="dygraph"
+        data-width="100%" data-height="130px" data-after="-600" data-colors="#d95926"></div>
+    </div>
+
+    <div>
+      <div class="row">
+        <span class="q">is time being lost to reclaim?</span>
+        <code class="m">/proc/pressure/memory / "some" avg10 / system.memory_some_pressure</code>
+      </div>
+      <div data-netdata="system.memory_some_pressure" data-dimensions="some 10" data-title=""
+        data-chart-library="dygraph" data-width="100%" data-height="130px" data-after="-600" data-colors="#199e70">
+      </div>
+    </div>
+
+    <div>
+      <div class="row">
+        <span class="q">are threads queuing for cores?</span>
+        <code class="m">/proc/pressure/cpu / "some" avg10 / system.cpu_some_pressure</code>
+      </div>
+      <div data-netdata="system.cpu_some_pressure" data-dimensions="some 10" data-title="" data-chart-library="dygraph"
+        data-width="100%" data-height="130px" data-after="-600" data-colors="#c98500"></div>
+    </div>
+
+    <div>
+      <div class="row">
+        <span class="q">is the machine running slower rather than waiting?</span>
+        <code class="m">/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq / cpu.cpufreq</code>
+      </div>
+      <div data-netdata="cpu.cpufreq" data-title="" data-chart-library="dygraph" data-width="100%" data-height="130px"
+        data-after="-600"></div>
+    </div>
+
+    <div>
+      <div class="row">
+        <span class="q">is the accused disk actually at its ceiling?</span>
+        <code class="m">/proc/diskstats / io-ticks nvme0n1 / disk_busy.nvme0n1</code>
+      </div>
+      <div data-netdata="disk_busy.nvme0n1" data-title="" data-chart-library="dygraph" data-width="100%"
+        data-height="130px" data-after="-600" data-colors="#d55181"></div>
+    </div>
+
+  </div>
+
+  <script>var netdataTheme = 'slate';</script>
+  <script type="text/javascript" src="dashboard.js?v2"></script>
+</body>
+
+</html>

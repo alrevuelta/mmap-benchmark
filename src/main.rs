@@ -1,6 +1,7 @@
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::os::unix::fs::FileExt;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -108,6 +109,23 @@ fn main() {
     };
     let file = Arc::new(file);
 
+    // reads/s -> netdata statsd (udp 8125). counters are flushed as a rate, so
+    // sending the 1s delta shows up directly as reads/s. thread dies with the process.
+    let done = Arc::new(AtomicU64::new(0));
+    {
+        let done = done.clone();
+        std::thread::spawn(move || {
+            let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+            let mut last = 0;
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                let now = done.load(Ordering::Relaxed);
+                sock.send_to(format!("mmap_bench.reads:{}|c", now - last).as_bytes(), "127.0.0.1:8125").ok();
+                last = now;
+            }
+        });
+    }
+
     // closure doing the reads
     let work = |n: usize| -> u64 {
         let mut handles = Vec::new();
@@ -116,6 +134,7 @@ fn main() {
         for _ in 0..threads {
             let map = map.clone();
             let file = file.clone();
+            let done = done.clone();
             handles.push(std::thread::spawn(move || {
                 let mut rng = fastrand::Rng::new();
                 let mut sink = 0u64;
@@ -140,6 +159,7 @@ fn main() {
                         // just to prevent the compiler optimizng this away. we use it.
                         sink ^= u64::from_le_bytes(bytes[..8].try_into().unwrap());
                     }
+                    done.fetch_add(rpp as u64, Ordering::Relaxed);
                 }
                 sink
             }));
